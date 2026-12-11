@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="sr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DOKLE – Kotor do Subotice</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101827;color:#f4f6fa;font-family:Arial,sans-serif}
+header{padding:22px;text-align:center;background:#17243a;border-bottom:2px solid #e5a83b}
+h1{font-size:36px;letter-spacing:5px;margin:0;color:#ffc65b}
+header p{color:#b9c6d8}
+main{max-width:850px;margin:auto;padding:18px}
+.card{background:#1b2940;padding:19px;border-radius:15px;margin:15px 0}
+.stats{display:flex;gap:10px;flex-wrap:wrap}
+.stat{background:#263851;padding:12px;border-radius:10px;flex:1;text-align:center}
+.stat strong{display:block;font-size:22px;color:#ffc65b}
+button{border:0;border-radius:9px;padding:12px 16px;background:#e9aa42;color:#172033;font-weight:bold;font-size:15px;cursor:pointer;margin:4px}
+.secondary{background:#344761;color:white}
+.danger{background:#b94343;color:white}
+.hidden{display:none!important}
+input,textarea{width:100%;padding:13px;border:1px solid #52627b;background:#111d30;color:white;border-radius:8px;margin:7px 0 13px;font-size:16px}
+textarea{min-height:65px}
+.progress{height:13px;background:#34445c;border-radius:20px;overflow:hidden;margin:14px 0}
+.progress div{height:100%;background:#e9aa42;width:0%;transition:.3s}
+#map{width:100%;height:auto;background:#dce7dd;border-radius:12px}
+.route{stroke:#718b73;stroke-width:5;fill:none;stroke-dasharray:8 6}
+.vehicles{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.vehicles button{margin:0;background:#2a3d58;color:white;text-align:left}
+.vehicles button.selected{background:#b67a25;outline:2px solid #ffd47d}
+.small{color:#aebbd0;font-size:13px}
+.feedback{padding:14px;border-radius:9px;margin:12px 0}
+.good{background:#195c40}
+.bad{background:#733535}
+@media(max-width:500px){.vehicles{grid-template-columns:1fr}h1{font-size:29px}}
+</style>
+</head>
+<body>
+<header>
+<h1>DOKLE</h1>
+<p>Velika avantura: Kotor – Subotica</p>
+</header>
+<main>
+
+<section id="home" class="card">
+<h2>Dobro došao, putniče!</h2>
+<p>Odgovori na 10 pitanja, biraj prevoz i pokušaj da stigneš od Kotora do Subotice!</p>
+<div class="stats">
+<div class="stat"><strong>1.200 km</strong>Cilj</div>
+<div class="stat"><strong>10</strong>Pitanja</div>
+<div class="stat"><strong>15</strong>Kontrolnih tačaka</div>
+</div>
+<br>
+<button onclick="startGame()">ZAPOČNI IGRU</button>
+<button class="secondary" onclick="showEditor()">UREDI PITANJA</button>
+</section>
+
+<section id="game" class="hidden">
+<div class="card">
+<div class="stats">
+<div class="stat"><strong id="distance">0 km</strong>Pređeno</div>
+<div class="stat"><strong id="questionNo">1/10</strong>Pitanje</div>
+</div>
+<div class="progress"><div id="bar"></div></div>
+<h3>Kotor → Subotica</h3>
+<svg id="map" viewBox="0 0 600 220">
+<path class="route" d="M35 175 L80 160 L120 145 L155 125 L190 110 L230 95 L270 80 L310 70 L350 55 L390 65 L430 48 L470 40 L505 55 L540 32 L575 20"/>
+<g id="mapPoints"></g>
+</svg>
+</div>
+
+<div class="card" id="questionCard">
+<p class="small" id="questionLabel">PITANJE 1 OD 10</p>
+<h2 id="questionText"></h2>
+<p>Upiši svoj odgovor:</p>
+<input id="answerInput" placeholder="Tvoj odgovor..." autocomplete="off">
+<button id="submitAnswer" onclick="checkAnswer()">POTVRDI ODGOVOR</button>
+<div id="feedback"></div>
+</div>
+
+<div class="card hidden" id="vehicleCard">
+<h2>Izaberi prevoz!</h2>
+<p class="small">Izbor prevoza donosi dodatne kilometre.</p>
+<div class="vehicles" id="vehicleList"></div>
+<br>
+<button id="continueBtn" onclick="nextTurn()" disabled>NASTAVI PUTOVANJE</button>
+</div>
+</section>
+
+<section id="result" class="card hidden">
+<h2 id="resultTitle"></h2>
+<h1 id="resultDistance"></h1>
+<p id="resultText"></p>
+<button onclick="startGame()">IGRAJ PONOVO</button>
+<button class="secondary" onclick="goHome()">GLAVNI MENI</button>
+</section>
+
+<section id="editor" class="card hidden">
+<h2>Uređivanje pitanja</h2>
+<p class="small">Ovdje samostalno dodaješ pitanja, tačne odgovore i nagrade.</p>
+<div id="questionEditor"></div>
+<button onclick="addQuestion()">+ DODAJ PITANJE</button>
+<button class="secondary" onclick="showHome()">NAZAD</button>
+</section>
+
+</main>
+<script>
+const defaults=[
+{q:"Koji je glavni grad Crne Gore?",answer:"Podgorica",reward:100},
+{q:"Koja rijeka protiče kroz Beograd?",answer:"Dunav",reward:100},
+{q:"Koji je glavni grad Srbije?",answer:"Beograd",reward:100},
+{q:"Koja je najveća država na svijetu?",answer:"Rusija",reward:120},
+{q:"Koji grad je poznat po Petrovaradinskoj tvrđavi?",answer:"Novi Sad",reward:100},
+{q:"Koje more zapljuskuje obalu Kotora?",answer:"Jadransko more",reward:100},
+{q:"Koja planina se nalazi u Crnoj Gori?",answer:"Durmitor",reward:120},
+{q:"Koji grad se nalazi u Vojvodini?",answer:"Subotica",reward:100},
+{q:"Koja država ima glavni grad Tiranu?",answer:"Albanija",reward:100},
+{q:"Koji je najveći grad u Crnoj Gori?",answer:"Podgorica",reward:100}
+];
+
+const vehicles=[
+["🛒 Babina kolica",15],
+["🚲 Darin bajs",30],
+["🚌 Bus",60],
+["🚆 Voz",100],
+["🚗 Dedin Ford",150],
+["✈️ Air Azane",220]
+];
+
+let questions;
+try{
+ const saved=JSON.parse(localStorage.getItem("dokleQuestionsV2"));
+ questions=Array.isArray(saved)&&saved.length&&saved.every(q=>q.q!==undefined&&q.answer!==undefined&&q.reward!==undefined)?saved:defaults;
+}catch(e){questions=defaults}
+
+let roundQuestions=[];
+let turn=0,km=0,answerKm=0,vehicleKm=null;
+
+function save(){
+ localStorage.setItem("dokleQuestionsV2",JSON.stringify(questions));
+}
+
+function hideAll(){
+ ["home","game","result","editor"].forEach(id=>document.getElementById(id).classList.add("hidden"));
+}
+function goHome(){hideAll();document.getElementById("home").classList.remove("hidden")}
+function showHome(){goHome()}
+
+function startGame(){
+ if(questions.length<10){
+  alert("Potrebno je najmanje 10 pitanja za igru.");
+  return;
+ }
+ hideAll();
+ document.getElementById("game").classList.remove("hidden");
+ roundQuestions=[...questions].sort(()=>Math.random()-.5).slice(0,10);
+ turn=0;km=0;
+ renderTurn();
+}
+
+function renderMap(){
+ let done=Math.min(15,Math.floor(km/1200*15));
+ const coords=[[35,175],[80,160],[120,145],[155,125],[190,110],[230,95],[270,80],[310,70],[350,55],[390,65],[430,48],[470,40],[505,55],[540,32],[575,20]];
+ document.getElementById("mapPoints").innerHTML=coords.map((p,i)=>
+ `<circle cx="${p[0]}" cy="${p[1]}" r="7" fill="${i<done?"#23865b":"#49634e"}" stroke="white" stroke-width="2"/>`).join("");
+}
+
+function renderTurn(){
+ if(turn>=10||km>=1200){finish();return}
+ answerKm=0;vehicleKm=null;
+ document.getElementById("distance").textContent=km+" km";
+ document.getElementById("questionNo").textContent=(turn+1)+"/10";
+ document.getElementById("bar").style.width=Math.min(100,km/1200*100)+"%";
+ document.getElementById("questionLabel").textContent="PITANJE "+(turn+1)+" OD 10";
+ document.getElementById("questionText").textContent=roundQuestions[turn].q;
+ document.getElementById("answerInput").value="";
+ document.getElementById("answerInput").disabled=false;
+ document.getElementById("answerInput").onkeydown=e=>{
+  if(e.key==="Enter")checkAnswer();
+ };
+ document.getElementById("submitAnswer").disabled=false;
+ document.getElementById("feedback").innerHTML="";
+ document.getElementById("vehicleCard").classList.add("hidden");
+ document.getElementById("questionCard").classList.remove("hidden");
+ renderMap();
+}
+
+function normalize(value){
+ return String(value).trim().replace(/\s+/g," ").toLocaleLowerCase("sr-Latn");
+}
+
+function checkAnswer(){
+ const input=document.getElementById("answerInput");
+ const userAnswer=normalize(input.value);
+ if(!userAnswer){
+  alert("Prvo upiši odgovor!");
+  return;
+ }
+ const correct=normalize(roundQuestions[turn].answer);
+ const feedback=document.getElementById("feedback");
+ document.getElementById("submitAnswer").disabled=true;
+ input.disabled=true;
+
+ if(userAnswer===correct){
+  answerKm=Number(roundQuestions[turn].reward)||0;
+  feedback.innerHTML=`<div class="feedback good"><h3>TAČAN ODGOVOR! 🎉</h3><p>Osvojio si ${answerKm} km!</p></div>`;
+ }else{
+  answerKm=0;
+  feedback.innerHTML=`<div class="feedback bad"><h3>NETAČAN ODGOVOR!</h3><p>Ovog puta nema osvojenih kilometara.</p></div>`;
+ }
+
+ document.getElementById("vehicleCard").classList.remove("hidden");
+ document.getElementById("vehicleList").innerHTML=vehicles.map((v,i)=>
+ `<button onclick="chooseVehicle(${i},${v[1]})">${v[0]}<br><span class="small">+${v[1]} km</span></button>`).join("");
+ document.getElementById("continueBtn").disabled=true;
+}
+
+function chooseVehicle(i,value){
+ vehicleKm=value;
+ document.querySelectorAll("#vehicleList button").forEach((b,n)=>b.classList.toggle("selected",n===i));
+ document.getElementById("continueBtn").disabled=false;
+}
+
+function nextTurn(){
+ if(vehicleKm===null)return;
+ km+=answerKm+vehicleKm;
+ turn++;
+ renderTurn();
+}
+
+function finish(){
+ hideAll();
+ document.getElementById("result").classList.remove("hidden");
+ document.getElementById("resultDistance").textContent=km+" km";
+ if(km>=1200){
+  document.getElementById("resultTitle").textContent="STIGAO SI U SUBOTICU! 🏆";
+  document.getElementById("resultText").textContent="Čestitamo! Uspio si da pređeš cilj od 1.200 kilometara!";
+ }else{
+  document.getElementById("resultTitle").textContent="KRAJ PUTOVANJA";
+  document.getElementById("resultText").textContent="Do Subotice ti je ostalo još "+(1200-km)+" km. Pokušaj ponovo!";
+ }
+}
+
+function showEditor(){
+ hideAll();
+ document.getElementById("editor").classList.remove("hidden");
+ renderEditor();
+}
+
+function renderEditor(){
+ document.getElementById("questionEditor").innerHTML=questions.map((q,i)=>`
+ <div class="card">
+ <b>Pitanje ${i+1}</b>
+ <label class="small">Tekst pitanja</label>
+ <textarea onchange="editQuestion(${i},'q',this.value)">${escapeHTML(q.q)}</textarea>
+ <label class="small">Tačan odgovor</label>
+ <input value="${escapeHTML(q.answer)}" onchange="editQuestion(${i},'answer',this.value)">
+ <label class="small">Nagrada u kilometrima</label>
+ <input type="number" min="0" value="${q.reward}" onchange="editQuestion(${i},'reward',this.value)">
+ <button class="danger" onclick="deleteQuestion(${i})">OBRIŠI PITANJE</button>
+ </div>`).join("");
+}
+
+function escapeHTML(s){
+ return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function editQuestion(i,field,value){
+ questions[i][field]=field==="reward"?Math.max(0,Number(value)||0):value;
+ save();
+}
+
+function deleteQuestion(i){
+ if(questions.length<=10){
+  alert("Mora ostati najmanje 10 pitanja.");
+  return;
+ }
+ if(confirm("Da li sigurno želiš da obrišeš ovo pitanje?")){
+  questions.splice(i,1);
+  save();
+  renderEditor();
+ }
+}
+
+function addQuestion(){
+ questions.push({q:"Novo pitanje",answer:"Tačan odgovor",reward:100});
+ save();
+ renderEditor();
+}
+
+goHome();
+</script>
+</body>
+</html>
